@@ -178,6 +178,8 @@ function findSpan(text, hit, head) {
 /* ---------------- 考纲词标注 ---------------- */
 const DICT = Object.create(null);
 let DICT_READY = false;
+const ROOTS = { roots: {}, map: {} };
+let ROOTS_READY = false;
 const LV_NAME = { gk: '高考', c4: '四级', c6: '六级' };
 const WORD_RX = /[A-Za-z][A-Za-z'-]*/g;
 
@@ -192,7 +194,13 @@ function annotate(text) {
     const d = DICT[w];
     if (!d) continue;
     out += esc(t.slice(last, m.index));
-    out += `<span class="exw lv-${d[0]}" data-w="${esc(w)}">${esc(raw)}</span>`;
+    let inner = esc(raw);
+    const rm = ROOTS_READY ? ROOTS.map[w] : null;
+    if (rm && rm[1] + rm[2] <= raw.length) {
+      const st = rm[1], ln = rm[2];
+      inner = esc(raw.slice(0, st)) + '<i class="rt">' + esc(raw.slice(st, st + ln)) + '</i>' + esc(raw.slice(st + ln));
+    }
+    out += `<span class="exw lv-${d[0]}" data-w="${esc(w)}">${inner}</span>`;
     last = m.index + raw.length;
   }
   out += esc(t.slice(last));
@@ -219,9 +227,75 @@ function openWordSheet(w) {
   chip.textContent = LV_NAME[lv] || lv;
   chip.className = 'lvchip ' + lv;
   $('wsGloss').textContent = d[1] || '（暂无释义）';
+
+  const rm = ROOTS_READY ? ROOTS.map[w] : null;
+  const row = $('wsRoot');
+  if (rm && ROOTS.roots[rm[0]]) {
+    const R = ROOTS.roots[rm[0]];
+    $('wsRootName').textContent = rm[0];
+    $('wsRootMean').textContent = R.m || '';
+    $('wsRootMore').onclick = (ev) => {
+      ev.stopPropagation();
+      closeWordSheet();
+      openRootView(rm[0]);
+    };
+    row.classList.remove('hidden');
+  } else {
+    row.classList.add('hidden');
+  }
   $('wordSheet').classList.remove('hidden');
 }
 function closeWordSheet() { $('wordSheet').classList.add('hidden'); }
+
+/* ---------------- 词根放射图 ---------------- */
+function openRootView(key) {
+  const R = ROOTS.roots[key];
+  if (!R) return;
+  $('rvName').textContent = key;
+  $('rvMean').textContent = R.m + (R.ex ? '　·　' + R.ex : '');
+  renderRadial(key, R);
+  $('rootView').classList.remove('hidden');
+}
+
+function renderRadial(key, R) {
+  const box = $('rvCanvas');
+  const NS = 'http://www.w3.org/2000/svg';
+  const nodes = (R.w || []).slice(0, 12);
+  const n = nodes.length || 1;
+  const R0 = n <= 6 ? 36 : 40;
+  box.innerHTML = '';
+
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  nodes.forEach((_, i) => {
+    const a = (-90 + i * 360 / n) * Math.PI / 180;
+    const ln = document.createElementNS(NS, 'line');
+    ln.setAttribute('x1', 50); ln.setAttribute('y1', 50);
+    ln.setAttribute('x2', 50 + R0 * Math.cos(a));
+    ln.setAttribute('y2', 50 + R0 * Math.sin(a));
+    ln.setAttribute('stroke', '#ddd2b8');
+    ln.setAttribute('stroke-width', '0.55');
+    svg.appendChild(ln);
+  });
+  box.appendChild(svg);
+
+  const center = document.createElement('div');
+  center.className = 'rv-center';
+  center.innerHTML = `<b>${esc(key)}</b><small>${esc(R.m || '')}</small>`;
+  box.appendChild(center);
+
+  nodes.forEach((w, i) => {
+    const [word, gloss, st, ln] = w;
+    const a = (-90 + i * 360 / n) * Math.PI / 180;
+    const el2 = document.createElement('div');
+    el2.className = 'rv-node';
+    el2.style.left = (50 + R0 * Math.cos(a)) + '%';
+    el2.style.top = (50 + R0 * Math.sin(a)) + '%';
+    const head = esc(word.slice(0, st)) + '<i class="rt">' + esc(word.slice(st, st + ln)) + '</i>' + esc(word.slice(st + ln));
+    el2.innerHTML = `<b>${head}</b><small>${esc((gloss || '').split('；')[0])}</small>`;
+    box.appendChild(el2);
+  });
+}
 
 /* ---------------- 首页 ---------------- */
 function renderPlan() {
@@ -1043,6 +1117,24 @@ async function loadBank() {
   }
 }
 
+async function loadRoots() {
+  if (window.__ROOTS__) {
+    ROOTS.roots = window.__ROOTS__.roots || {};
+    ROOTS.map = window.__ROOTS__.map || {};
+    ROOTS_READY = true;
+    return;
+  }
+  const base = STATIC_BASE || '';
+  try {
+    const r = await fetch(base + '/static/roots.json');
+    if (!r.ok) return;
+    const d = await r.json();
+    ROOTS.roots = d.roots || {};
+    ROOTS.map = d.map || {};
+    ROOTS_READY = true;
+  } catch (e) { /* 没有词根数据也不影响其它功能 */ }
+}
+
 async function loadDict() {
   if (window.__DICT__) { Object.assign(DICT, window.__DICT__); DICT_READY = true; return; }
   const base = STATIC_BASE || '';
@@ -1122,6 +1214,10 @@ function bind() {
 
   $('wsClose').addEventListener('click', closeWordSheet);
   $('sheetMask').addEventListener('click', closeWordSheet);
+  $('rvClose').addEventListener('click', () => $('rootView').classList.add('hidden'));
+  $('rootView').addEventListener('click', e => {
+    if (e.target.id === 'rootView') $('rootView').classList.add('hidden');
+  });
   document.addEventListener('click', e => {
     const el = e.target.closest('.exw');
     if (!el) return;
@@ -1150,7 +1246,7 @@ function bind() {
 
 async function main() {
   loadProgress(); loadDaily(); loadSettings();
-  await Promise.all([loadBank(), loadDict()]);
+  await Promise.all([loadBank(), loadDict(), loadRoots()]);
   bind();
   renderHome();
   if (!S.cards.length) toast('词库是空的，点「词库管理」导入词表', 4000);
@@ -1175,6 +1271,39 @@ async function main() {
   }
   if (auto === 'bank') { if (qs.get('filter')) S.ui.filter = qs.get('filter'); S.ui.limit = 60; show('bank'); renderBank(); }
   if (qs.get('idbtest')) { withTimeout(idbPut('t',{x:7}),3000,false).then(async ok => { const v = await withTimeout(idbGet('t'),2000,null); document.title = 'idb write=' + ok + ' read=' + (v && v.x); }); }
+
+  if (qs.get('scrolltest')) {
+    setTimeout(() => {
+      const de = document.documentElement, b = document.body;
+      const before = window.scrollY;
+      window.scrollTo(0, 400);
+      const after = window.scrollY;
+      document.title = 'sh=' + de.scrollHeight + ' ih=' + innerHeight +
+        ' scrollY ' + before + '->' + after +
+        ' htmlOv=' + getComputedStyle(de).overflowY + '/' + getComputedStyle(de).overflowX +
+        ' bodyOv=' + getComputedStyle(b).overflowY + '/' + getComputedStyle(b).overflowX;
+    }, 1500);
+  }
+
+  if (qs.get('hitprobe')) {
+    setTimeout(() => {
+      const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+      const chain = []; let n = el;
+      while (n && n !== document.documentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.position === 'fixed' || cs.position === 'absolute') {
+          const r = n.getBoundingClientRect();
+          if (r.width > innerWidth * 0.8 && r.height > innerHeight * 0.8) {
+            chain.push(n.tagName + '#' + n.id + '.' + n.className + ' ov=' + cs.overflowY);
+          }
+        }
+        n = n.parentElement;
+      }
+      document.title = 'at=' + (el ? el.tagName + '#' + el.id + '.' + el.className : '?') +
+        ' scroller=' + (document.scrollingElement === document.documentElement ? 'html' : 'body') +
+        ' covers=[' + chain.join(' ; ') + ']';
+    }, 1500);
+  }
   if (qs.get('dbg')) {
     const wide = [...document.querySelectorAll('body *')]
       .filter(n => n.getBoundingClientRect().right > innerWidth + 1)
@@ -1187,8 +1316,10 @@ async function main() {
   if (qs.get('zh')) {
     setTimeout(() => { const b = $('zhBtn'); if (b && !b.classList.contains('hidden')) b.click(); }, 1000);
   }
+  if (qs.get('root')) { setTimeout(() => openRootView(qs.get('root')), 900); }
   if (qs.get('tap')) {
-    setTimeout(() => { const el = document.querySelector('.exw'); if (el) el.click(); }, 1200);
+    setTimeout(() => { const els=[...document.querySelectorAll('.exw')]; const el=els.find(x=>ROOTS.map[x.dataset.w])||els[0]; if (el) el.click(); }, 1200);
+    setTimeout(() => { const b = document.getElementById('wsRootMore'); if (b && !b.closest('.hidden')) b.click(); }, 2200);
   }
   if (auto === 'quiz' || auto === 'result') {
     let list = S.cards;
