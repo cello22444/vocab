@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#f6f3ec">
 <title>四类必背词 · 复习</title>
 <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/icon-180.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/app.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/app.css?v=12081927">
 </head>
 <body>
 
@@ -256,13 +256,31 @@
       <button class="icon-btn" id="wsClose">关闭</button>
     </div>
     <p id="wsGloss">释义</p>
+    <div class="rootrow hidden" id="wsRoot">
+      <span class="rtchip">词根</span>
+      <b id="wsRootName">spect</b>
+      <span id="wsRootMean">看</span>
+      <button class="zhbtn small" id="wsRootMore">看同根词 →</button>
+    </div>
     <p class="hint" id="wsTip">点击句中带虚线的词可以查释义</p>
+  </div>
+</div>
+
+<div id="rootView" class="modal hidden">
+  <div class="modal-card root-card">
+    <div class="modal-head">
+      <h2>词根 <span id="rvName" class="rv-name"></span></h2>
+      <button class="icon-btn" id="rvClose">关闭</button>
+    </div>
+    <p class="rv-mean" id="rvMean"></p>
+    <div class="radial-wrap"><div class="radial" id="rvCanvas"></div></div>
+    <p class="hint" id="rvTip">一根词根串起一串词：记住根，猜词就有方向。</p>
   </div>
 </div>
 
 <div id="toast" class="toast hidden"></div>
 
 <script>window.__STATIC_BASE__="https://cdn.jsdelivr.net/gh/cello22444/vocab@main";window.__OFFLINE__=true;</script>
-<script src="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/app.js" onerror="document.getElementById('toast').textContent='加载失败：连不上 CDN，请检查网络后刷新';document.getElementById('toast').classList.remove('hidden')"></script>
+<script src="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/app.js?v=12081927" onerror="document.getElementById('toast').textContent='加载失败：连不上 CDN，请检查网络后刷新';document.getElementById('toast').classList.remove('hidden')"></script>
 </body>
 </html>
