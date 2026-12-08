@@ -28,6 +28,26 @@ const S = {
 
 const $ = id => document.getElementById(id);
 const STATIC_BASE = window.__STATIC_BASE__ || '';   // 托管版：静态资源放在 CDN 上的前缀
+const FALLBACK_BASE = window.__FALLBACK_BASE__ || '';
+
+function fetchJsonAny(bases, tries) {
+  tries = tries || 3;
+  return (async () => {
+    for (const base of bases.filter(Boolean)) {
+      for (let i = 0; i < tries; i++) {
+        try {
+          const r = await fetch(base);   // 同一 URL 重试，避免打穿 CDN 缓存
+          if (!r.ok) throw new Error('http ' + r.status);
+          return await r.json();
+        } catch (e) {
+          await new Promise(res => setTimeout(res, 400 * (i + 1)));
+        }
+      }
+    }
+    return null;
+  })();
+}
+
 const OFFLINE_MODE = !!(window.__BANK__ && window.__BANK__.cards) || !!window.__OFFLINE__;
 function offlineBlocked() {
   if (!OFFLINE_MODE) return false;
@@ -1083,11 +1103,10 @@ async function loadBank() {
     S.cacheState = 'inline';
     return;
   }
-  if (STATIC_BASE) {                                 // 托管版：直接从 CDN 取静态 JSON
-    const b = await fetch(STATIC_BASE + '/bank.json').then(r => r.json());
-    S.cacheState = 'cdn';
-    applyBank(b);
-    return;
+  if (STATIC_BASE) {                                 // 托管版：CDN 取不到就回退到 Pages
+    const b = await fetchJsonAny([STATIC_BASE + '/bank.json', FALLBACK_BASE + '/bank.json']);
+    if (b) { S.cacheState = 'cdn'; applyBank(b); return; }
+    throw new Error('bank unavailable');
   }
   let ver = null;
   try { ver = (await fetch('/api/version').then(r => r.json())).v; } catch (e) {}
@@ -1124,11 +1143,9 @@ async function loadRoots() {
     ROOTS_READY = true;
     return;
   }
-  const base = STATIC_BASE || '';
   try {
-    const r = await fetch(base + '/static/roots.json');
-    if (!r.ok) return;
-    const d = await r.json();
+    const d = await fetchJsonAny([(STATIC_BASE || '') + '/static/roots.json', FALLBACK_BASE + '/static/roots.json']);
+    if (!d) return;
     ROOTS.roots = d.roots || {};
     ROOTS.map = d.map || {};
     ROOTS_READY = true;
@@ -1137,11 +1154,9 @@ async function loadRoots() {
 
 async function loadDict() {
   if (window.__DICT__) { Object.assign(DICT, window.__DICT__); DICT_READY = true; return; }
-  const base = STATIC_BASE || '';
   try {
-    const r = await fetch(base + '/static/dict.json', { cache: 'force-cache' });
-    if (!r.ok) return;
-    const d = await r.json();
+    const d = await fetchJsonAny([(STATIC_BASE || '') + '/static/dict.json', FALLBACK_BASE + '/static/dict.json']);
+    if (!d) return;
     Object.keys(d).forEach(k => { DICT[k] = d[k]; });
     DICT_READY = true;
   } catch (e) { /* 没有词典就只做目标词高亮 */ }
