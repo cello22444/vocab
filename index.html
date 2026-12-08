@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#f6f3ec">
 <title>四类必背词 · 复习</title>
 <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/icon-180.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/app.css?v=12081927">
+<style>body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px;color:#20242a;background:#f7f4ed}#boot{font-size:15px;color:#4b535d}</style>
 </head>
 <body>
 
@@ -280,7 +280,38 @@
 
 <div id="toast" class="toast hidden"></div>
 
-<script>window.__STATIC_BASE__="https://cdn.jsdelivr.net/gh/cello22444/vocab@main";window.__OFFLINE__=true;</script>
-<script src="https://cdn.jsdelivr.net/gh/cello22444/vocab@main/static/app.js?v=12081927" onerror="document.getElementById('toast').textContent='加载失败：连不上 CDN，请检查网络后刷新';document.getElementById('toast').classList.remove('hidden')"></script>
+<div id="boot">正在加载…</div>
+<script>
+(function(){
+  var CDN = "https://cdn.jsdelivr.net/gh/cello22444/vocab@main", GH = "https://cello22444.github.io/vocab", V = "12081951";
+  window.__STATIC_BASE__ = CDN;
+  window.__FALLBACK_BASE__ = GH;
+  window.__OFFLINE__ = true;
+  function withRetry(make, tries, onFail){
+    var n = 0;
+    function go(){
+      n++;
+      var el = make(n);
+      el.onerror = function(){
+        if (n < tries) setTimeout(go, 700 * n);
+        else onFail();
+      };
+    }
+    go();
+  }
+  withRetry(function(src){ 
+    var l = document.createElement('link'); l.rel='stylesheet'; l.href = CDN + '/static/app.css?v=' + V; document.head.appendChild(l); return l;
+  }, 3, function(){
+    var l = document.createElement('link'); l.rel='stylesheet'; l.href = GH + '/static/app.css'; document.head.appendChild(l);
+  });
+  withRetry(function(src){
+    var s = document.createElement('script'); s.src = CDN + '/static/app.js?v=' + V; document.body.appendChild(s); return s;
+  }, 3, function(){
+    var s = document.createElement('script'); s.src = GH + '/static/app.js'; document.body.appendChild(s);
+  });
+  setTimeout(function(){ var b = document.getElementById('boot'); if (b) b.remove(); }, 6000);
+})();
+</script>
+
 </body>
 </html>
